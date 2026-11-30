@@ -20,6 +20,8 @@ public final class PanelLateral {
 
     public PanelLateral(StackPane root) { this.root = root; }
 
+    public boolean estaAbierto() { return overlay != null && !closing; }
+
     public void open(String title, Node content) {
         Node origin = overlay == null ? root.getScene().getFocusOwner() : (Node) overlay.getProperties().get("origin");
         if (overlay != null) root.getChildren().remove(overlay);

@@ -17,4 +17,6 @@ public interface BitacoraAuditoriaRepository {
 
     // Incluye desde, sin incluir hasta.
     List<BitacoraAuditoria> listarPorPeriodo(LocalDateTime desde, LocalDateTime hasta);
+
+    long contarRegistros();
 }

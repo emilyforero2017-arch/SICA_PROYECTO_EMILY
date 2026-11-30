@@ -40,8 +40,21 @@ final class SupervisorModules {
         var screen = new ScreenLayout("supervisor/visits");
         var table = visitTable();
         var toolbar = row(9);
-        documentSearch(text -> shell.consultar(toolbar, () -> c.app.getSeguridad().consultarVisitasDePersona(c.usuario, text)
-                .stream().map(ConexionInterfaz::acceso).toList(), table::show), toolbar);
+        var documentoConsultado = new javafx.beans.property.SimpleStringProperty("");
+        Runnable refresh = () -> {
+            String documento = documentoConsultado.get();
+            if (!documento.isBlank()) shell.consultar(null,
+                    () -> c.app.getSeguridad().consultarVisitasDePersona(c.usuario, documento)
+                            .stream().map(ConexionInterfaz::acceso).toList(),
+                    visitas -> {
+                        if (documento.equals(documentoConsultado.get())) table.show(visitas);
+                    });
+        };
+        documentSearch(documento -> {
+            documentoConsultado.set(documento);
+            refresh.run();
+        }, toolbar);
+        shell.alActualizarPantalla(refresh);
         var inspect = button("Ver detalle", "arrow", "secondary-button", () -> visitDetail(table.getSelectionModel().getSelectedItem()));
         inspect.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
         table.setRowFactory(view -> {
@@ -85,17 +98,28 @@ final class SupervisorModules {
         var screen = new ScreenLayout("supervisor/restrictions");
         VBox result = new VBox(12);
         var toolbar = row(9);
-        var campo = documentSearch(query -> consultarRestriccion(query, toolbar, result), toolbar);
-        campo.queryProperty().addListener((obs, anterior, actual) -> result.getChildren().clear());
+        var documentoConsultado = new javafx.beans.property.SimpleStringProperty("");
+        var campo = documentSearch(query -> {
+            documentoConsultado.set(query);
+            consultarRestriccion(query, result, documentoConsultado);
+        }, toolbar);
+        campo.queryProperty().addListener((obs, anterior, actual) -> {
+            documentoConsultado.set("");
+            result.getChildren().clear();
+        });
+        shell.alActualizarPantalla(() -> {
+            if (!documentoConsultado.get().isBlank())
+                consultarRestriccion(documentoConsultado.get(), result, documentoConsultado);
+        });
         screen.add("searchSlot", new Tarjeta("white", heading("Estado de acceso", null), toolbar));
         screen.add("resultSlot", result);
         return screen.view;
     }
 
-    private void consultarRestriccion(String query, Node toolbar, VBox result) {
+    private void consultarRestriccion(String query, VBox result, javafx.beans.property.StringProperty documentoConsultado) {
         var c = shell.conexion;
-        result.getChildren().clear();
-        shell.consultar(toolbar, () -> c.app.getRestricciones().consultarSituacion(c.usuario, query), respuesta -> {
+        shell.consultar(null, () -> c.app.getRestricciones().consultarSituacion(c.usuario, query), respuesta -> {
+            if (!query.equals(documentoConsultado.get())) return;
             if (respuesta.isEmpty()) {
                 result.getChildren().setAll(new EstadoVacio("Sin resultados", "Verifica el número de documento."));
                 return;
@@ -128,7 +152,7 @@ final class SupervisorModules {
                         return () -> restringido ? c.app.getRestricciones().retirarProhibicion(c.usuario, persona.getId(), razon)
                                 : c.app.getRestricciones().imponerProhibicion(c.usuario, persona.getId(), razon);
                     }, guardada -> {
-                        consultarRestriccion(query, toolbar, result);
+                        consultarRestriccion(query, result, documentoConsultado);
                         shell.notify(restringido ? "Prohibición retirada" : "Prohibición registrada", guardada.getNombre());
                     });
                 }));
@@ -156,6 +180,9 @@ final class SupervisorModules {
         screen.add("filterSlot", new Tarjeta("white", filterRow(fieldGroup("Desde", from), fieldGroup("Hasta", to),
                 spacer(), button("Consultar", "search", "primary-button", refresh))));
         screen.add("historySlot", new Tarjeta("white", heading("Incidentes registrados", null), table));
+        shell.alActualizarPantalla(() -> {
+            if (periodoValido(from.getValue(), to.getValue())) refresh.run();
+        });
         refresh.run();
         return screen.view;
     }
@@ -199,6 +226,9 @@ final class SupervisorModules {
                 fieldGroup("Tipo de acción", type), fieldGroup("Desde", from), fieldGroup("Hasta", to),
                 button("Aplicar", null, "primary-button", refresh))));
         screen.add("auditSlot", new Tarjeta("white", heading("Registro de actividad", null), table));
+        if (!propia) shell.alActualizarPantalla(() -> {
+            if (periodoValido(from.getValue(), to.getValue())) refresh.run();
+        });
         refresh.run();
         return screen.view;
     }
@@ -232,6 +262,10 @@ final class SupervisorModules {
         screen.add("historySlot", new Tarjeta("white", heading("Historial de accesos", null),
                 filterRow(fieldGroup("Desde", from), fieldGroup("Hasta", to),
                         button("Consultar", "search", "primary-button", refresh)), historial));
+        shell.alActualizarPantalla(() -> {
+            abiertos.run();
+            if (periodoValido(from.getValue(), to.getValue())) refresh.run();
+        });
         abiertos.run();
         refresh.run();
         return screen.view;
@@ -244,9 +278,13 @@ final class SupervisorModules {
     }
 
     private boolean validarPeriodo(LocalDate inicio, LocalDate fin) {
-        if (inicio != null && fin != null && !fin.isBefore(inicio) && !fin.equals(LocalDate.MAX)) return true;
+        if (periodoValido(inicio, fin)) return true;
         shell.notify("Revisa las fechas", "La fecha final debe ser igual o posterior a la inicial.");
         return false;
+    }
+
+    private static boolean periodoValido(LocalDate inicio, LocalDate fin) {
+        return inicio != null && fin != null && !fin.isBefore(inicio) && !fin.equals(LocalDate.MAX);
     }
 
     private void newIncident(Visit visit) {

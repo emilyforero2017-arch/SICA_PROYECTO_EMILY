@@ -96,6 +96,12 @@ public class EjecutorOperaciones {
         });
     }
 
+    <Resultado> Resultado consultarCuentaActual(Integer usuarioId,
+            BiFunction<FabricarRepositorios, Usuario, Resultado> consulta) {
+        if (contextoSesion == null) throw new SecurityException("Debes iniciar sesión para consultar tu cuenta.");
+        return conSesion(usuarioId, () -> ejecutarTrabajo(usuarioId, List.of(), consulta));
+    }
+
     // Los avisos también comprueban la sesión justo antes de entregar un mensaje.
     <Resultado> Resultado conSesion(Integer usuarioId, Supplier<Resultado> trabajo) {
         return contextoSesion == null ? trabajo.get() : contextoSesion.ejecutarComo(usuarioId, trabajo);

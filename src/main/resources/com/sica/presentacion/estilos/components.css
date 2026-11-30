@@ -49,6 +49,10 @@
 }
 .sica-dialog > .content { -fx-padding: 0 0 12px 0; }
 .sica-dialog > .button-bar > .container { -fx-padding: 9px 0 0 0; }
+.dialog-scroll, .dialog-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
 .dialog-title { -fx-font-size: 23px; -fx-font-weight: bold; }
 .drawer-veil { -fx-background-color: rgba(20, 39, 28, .26); }
 .sica-drawer {

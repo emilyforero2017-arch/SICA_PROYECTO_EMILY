@@ -19,11 +19,12 @@ import java.util.Optional;
 
 public final class UsuarioRepositoryJdbc implements UsuarioRepository {
 
-    private static final String CONSULTA_USUARIOS = """
-            SELECT u.id, u.nombre, u.email, u.password_hash,
+    private static final String COLUMNAS_USUARIO = """
+            u.id, u.nombre, u.email, u.password_hash,
                    u.rol_id, u.empresa_id, u.esta_activo
-            FROM usuarios u
-            """;
+            """.strip();
+    private static final String CONSULTA_USUARIOS = "SELECT " + COLUMNAS_USUARIO + " FROM usuarios u";
+    private static final String FILTRO_ACTIVOS = " WHERE u.esta_activo = TRUE";
 
     private final Connection conexion;
 
@@ -158,7 +159,12 @@ public final class UsuarioRepositoryJdbc implements UsuarioRepository {
 
     @Override
     public List<Usuario> listarActivos() {
-        return consultarLista(" WHERE u.esta_activo = TRUE", null);
+        return consultarLista(FILTRO_ACTIVOS, null);
+    }
+
+    @Override
+    public List<Usuario> listarActivosConFoto() {
+        return consultarLista(FILTRO_ACTIVOS, null, true);
     }
 
     @Override
@@ -181,7 +187,12 @@ public final class UsuarioRepositoryJdbc implements UsuarioRepository {
     }
 
     private List<Usuario> consultarLista(String filtro, Integer empresaId) {
-        String sql = CONSULTA_USUARIOS + filtro + " ORDER BY u.nombre, u.id";
+        return consultarLista(filtro, empresaId, false);
+    }
+
+    private List<Usuario> consultarLista(String filtro, Integer empresaId, boolean incluirFoto) {
+        String columnas = incluirFoto ? COLUMNAS_USUARIO + ", u.foto_perfil" : COLUMNAS_USUARIO;
+        String sql = "SELECT " + columnas + " FROM usuarios u" + filtro + " ORDER BY u.nombre, u.id";
         List<Usuario> usuarios = new ArrayList<>();
 
         try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
@@ -191,11 +202,13 @@ public final class UsuarioRepositoryJdbc implements UsuarioRepository {
 
             try (ResultSet resultado = consulta.executeQuery()) {
                 while (resultado.next()) {
-                    usuarios.add(leerUsuario(resultado));
+                    byte[] foto = incluirFoto ? resultado.getBytes("foto_perfil") : null;
+                    usuarios.add(leerUsuario(resultado, foto));
                 }
             }
             return usuarios;
         } catch (SQLException error) {
+            if (incluirFoto && error.getErrorCode() == 1054) return consultarLista(filtro, empresaId);
             throw new IllegalStateException("No se pudieron listar los usuarios.", error);
         }
     }
@@ -248,6 +261,10 @@ public final class UsuarioRepositoryJdbc implements UsuarioRepository {
 
     // Reconstruye la cuenta conservando también la ausencia de empresa en los roles globales.
     private Usuario leerUsuario(ResultSet resultado) throws SQLException {
+        return leerUsuario(resultado, null);
+    }
+
+    private Usuario leerUsuario(ResultSet resultado, byte[] foto) throws SQLException {
         return new Usuario(
                 resultado.getInt("id"),
                 resultado.getString("nombre"),
@@ -255,6 +272,7 @@ public final class UsuarioRepositoryJdbc implements UsuarioRepository {
                 resultado.getString("password_hash"),
                 resultado.getInt("rol_id"),
                 resultado.getObject("empresa_id", Integer.class),
-                resultado.getBoolean("esta_activo"));
+                resultado.getBoolean("esta_activo"),
+                foto);
     }
 }

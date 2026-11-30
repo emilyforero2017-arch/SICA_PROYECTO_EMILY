@@ -54,6 +54,7 @@ final class PassModules {
         private List<TemporaryPass> dataRows = List.of();
         private int selected;
         private String query = "";
+        private String documentoConsultado = "";
 
         PassView() {
             var icon = new StackPane(Icons.icon("ticket", 22));
@@ -83,11 +84,12 @@ final class PassModules {
                         cargar();
                     }, true)));
             if (shell.profile() == Profile.SUPERVISOR) {
-                search.onSubmit(this::cargar);
-                tools.getChildren().add(button("Consultar documento", "search", "secondary-button", this::cargar));
+                search.onSubmit(this::consultarDocumento);
+                tools.getChildren().add(button("Consultar documento", "search", "secondary-button", this::consultarDocumento));
             }
             layout.add("filterSlot", tools);
             tabs.select(selected);
+            shell.alActualizarPantalla(this::cargar);
             cargar();
         }
 
@@ -97,10 +99,19 @@ final class PassModules {
             return box;
         }
 
+        private void consultarDocumento() {
+            documentoConsultado = query;
+            if (documentoConsultado.isBlank()) {
+                dataRows = List.of();
+                refresh();
+            } else cargar();
+        }
+
         private void cargar() {
-            if (shell.profile() == Profile.SUPERVISOR && query.isBlank()) return;
-            var documento = query;
+            var documento = documentoConsultado;
+            if (shell.profile() == Profile.SUPERVISOR && documento.isBlank()) return;
             shell.consultar(layout.slot("filterSlot"), () -> consultarPases(documento), pases -> {
+                if (!documento.equals(documentoConsultado)) return;
                 dataRows = pases;
                 refresh();
             });
@@ -111,14 +122,15 @@ final class PassModules {
             approvedCount.setText(Long.toString(visible.stream().filter(TemporaryPass::tieneComprobante).count()));
             pendingCount.setText(Long.toString(visible.stream().filter(pass -> pass.status() == Status.PENDING).count()));
             Status status = List.of(Status.APPROVED, Status.PENDING, Status.REJECTED).get(selected);
+            String filtro = shell.profile() == Profile.SUPERVISOR ? documentoConsultado : query;
             var filtered = visible.stream().filter(pass -> (selected == ARCHIVE ? pass.tieneComprobante() : pass.status() == status)
-                    && contains(pass.code() + " " + pass.person().name() + " " + pass.person().document(), query)).toList();
+                    && contains(pass.code() + " " + pass.person().name() + " " + pass.person().document(), filtro)).toList();
             VBox results = layout.slot("passesSlot");
             results.getChildren().clear();
             if (filtered.isEmpty()) {
                 results.getChildren().add(new Tarjeta("white", new EstadoVacio(
-                        query.isEmpty() ? emptyTitle(status) : "Sin coincidencias",
-                        query.isEmpty() ? emptyCopy(status) : "Prueba con un folio, nombre o documento diferente.")));
+                        filtro.isEmpty() ? emptyTitle(status) : "Sin coincidencias",
+                        filtro.isEmpty() ? emptyCopy(status) : "Prueba con un folio, nombre o documento diferente.")));
                 return;
             }
 
@@ -184,8 +196,9 @@ final class PassModules {
     private void showReceipt(TemporaryPass pass, boolean animated) {
         var ticket = new TicketPase(pass, data.now());
         var title = label(animated ? "Pase aprobado" : "Comprobante de acceso", "card-title");
-        var wrapper = new VBox(17, new VBox(7, title,
-                label(pass.code(), "muted")), ticket,
+        var encabezado = new VBox(7, title, label(pass.code(), "muted"));
+        if (shell.profile() == Profile.GUARD) encabezado.getChildren().add(shell.botonImprimirPase(pass));
+        var wrapper = new VBox(17, encabezado, ticket,
                 new Tarjeta("soft", textBlock("Motivo", pass.reason()), textBlock("Expedido por", pass.issuer())));
         wrapper.getStyleClass().add("pass-receipt");
         shell.drawer("Pase temporal", wrapper);
@@ -216,7 +229,7 @@ final class PassModules {
         };
     }
 
-    private static TemporaryPass pase(Visita visita, Person persona, String responsable, Status estado) {
+    static TemporaryPass pase(Visita visita, Person persona, String responsable, Status estado) {
         var inicio = visita.getFechaAprobacion();
         var fin = inicio == null ? null : new HorarioCarnetOlvidado().calcular(visita).getHasta();
         return new TemporaryPass(visita.getId(), persona, "Carné olvidado", inicio, fin, "Portería", responsable, estado);

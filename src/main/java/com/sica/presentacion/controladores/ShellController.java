@@ -3,14 +3,18 @@ package com.sica.presentacion.controladores;
 import com.sica.presentacion.animaciones.Motion;
 import com.sica.presentacion.inicio.AplicacionEscritorio;
 import com.sica.presentacion.integracion.ConexionInterfaz;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.concurrent.Task;
 import com.sica.presentacion.componentes.branding.Icons;
 import com.sica.presentacion.componentes.branding.Portrait;
 import com.sica.presentacion.componentes.cards.Tarjeta;
 import com.sica.presentacion.componentes.cards.TarjetaPerfil;
+import com.sica.presentacion.componentes.cards.ImpresionPase;
 import com.sica.presentacion.componentes.dialogs.Dialogo;
 import com.sica.presentacion.componentes.dialogs.PanelLateral;
 import com.sica.presentacion.componentes.dialogs.Aviso;
@@ -19,13 +23,16 @@ import com.sica.presentacion.componentes.navigation.MenuLateral;
 import com.sica.presentacion.integracion.SicaData;
 import com.sica.presentacion.integracion.SicaData.Profile;
 import com.sica.presentacion.integracion.SicaData.Route;
+import com.sica.presentacion.integracion.TemporaryPass;
 
 import javafx.fxml.FXML;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 import java.time.format.DateTimeFormatter;
 import java.util.function.Consumer;
@@ -55,7 +62,14 @@ public final class ShellController {
     private ExecutorService tareas;
     private boolean abierta;
     private Runnable detenerPantalla = () -> {};
+    private Runnable actualizarPantalla = () -> {};
     private int retrato;
+    private TarjetaPerfil tarjetaPerfil;
+    private Portrait retratoDetalle;
+    private Timeline seguimientoDatos;
+    private boolean consultandoEstado;
+    private Long revisionDatos;
+    private String correoActual;
     private boolean notificationsEnabled = true;
     private Runnable onSignOut;
 
@@ -63,7 +77,7 @@ public final class ShellController {
         drawer = new PanelLateral(root);
         toast = new Aviso(root);
         sidebar = new MenuLateral(this::navigate, this::settings, this::signOut, this::account);
-        header = new Cabecera(this::notifications, this::account);
+        header = new Cabecera(this::notifications, this::account, this::actualizarDatos);
         modules = new ModuleController(this);
         dashboards = new DashboardController(this);
         sidebarSlot.getChildren().add(sidebar);
@@ -79,9 +93,17 @@ public final class ShellController {
     Profile profile() { return profile; }
     Window window() { return root.getScene().getWindow(); }
     void notify(String title, String message) { toast.show(title, message); }
-    void drawer(String title, Node content) { drawer.open(title, content); }
+    void drawer(String title, Node content) {
+        retratoDetalle = null;
+        drawer.open(title, content);
+    }
     void cerrarDetalle() { drawer.close(); }
     void newRequest(Runnable onCreated) { modules.newRequest(onCreated); }
+
+    Button botonImprimirPase(TemporaryPass pase) {
+        return button("Imprimir pase", "print", "primary-button", () ->
+                ImpresionPase.imprimir(window(), pase, mensaje -> notify("No se pudo imprimir", mensaje)));
+    }
 
     public void setOnSignOut(Runnable action) { onSignOut = action; }
 
@@ -91,6 +113,7 @@ public final class ShellController {
         abierta = true;
         profile = conexion.perfil;
         data.nombreActual = conexion.sesion.getNombre();
+        correoActual = conexion.sesion.getEmail();
         data.empresaActual = java.util.Objects.toString(conexion.sesion.getNombreEmpresa(), "Zona ACME");
         data.fotoActual = conexion.sesion.getFotoPerfil();
         retrato = switch (conexion.sesion.getEmail().toLowerCase(java.util.Locale.ROOT)) {
@@ -100,18 +123,59 @@ public final class ShellController {
         sidebar.setProfile(profile, data.nombreActual, retrato, data.fotoActual);
         header.setProfile(data.nombreActual, conexion.sesion.getNombreRol(), retrato, data.fotoActual);
         navigate(Route.HOME);
+        seguimientoDatos = new Timeline(new KeyFrame(Duration.seconds(5), evento -> consultarCambios()));
+        seguimientoDatos.setCycleCount(Timeline.INDEFINITE);
+        seguimientoDatos.play();
+        consultarCambios();
     }
 
     TarjetaPerfil perfil(String titulo) {
-        return new TarjetaPerfil(titulo, data.nombreActual, conexion.sesion.getNombreRol(), retrato, data.fotoActual);
+        tarjetaPerfil = new TarjetaPerfil(titulo, data.nombreActual, conexion.sesion.getNombreRol(), retrato, data.fotoActual);
+        return tarjetaPerfil;
+    }
+
+    private void actualizarDatos() {
+        actualizarPantalla.run();
+        consultarCambios();
+    }
+
+    private void consultarCambios() {
+        if (!abierta || consultandoEstado) return;
+        consultandoEstado = true;
+        consultar(null, () -> conexion.app.getUsuarios().consultarEstadoSesion(conexion.usuario), estado -> {
+            consultandoEstado = false;
+            boolean identidadModificada = !data.nombreActual.equals(estado.nombre())
+                    || !correoActual.equals(estado.correo()) || !data.empresaActual.equals(estado.empresa());
+            boolean fotoModificada = !Arrays.equals(data.fotoActual, estado.foto());
+            data.nombreActual = estado.nombre();
+            correoActual = estado.correo();
+            data.empresaActual = estado.empresa();
+            data.fotoActual = estado.foto();
+            if (identidadModificada) {
+                sidebar.actualizarIdentidad(data.nombreActual, retrato, data.fotoActual);
+                header.setProfile(data.nombreActual, conexion.sesion.getNombreRol(), retrato, data.fotoActual);
+                if (route == Route.HOME) render();
+                if (retratoDetalle != null && drawer.estaAbierto()) account();
+            } else if (fotoModificada) {
+                header.actualizarFoto(data.fotoActual);
+                sidebar.actualizarFoto(data.fotoActual);
+                if (tarjetaPerfil != null) tarjetaPerfil.actualizarFoto(data.fotoActual);
+                if (retratoDetalle != null) retratoDetalle.actualizarFoto(data.fotoActual);
+            }
+            boolean cambio = revisionDatos == null || revisionDatos.longValue() != estado.revision();
+            revisionDatos = estado.revision();
+            if (cambio && !(identidadModificada && route == Route.HOME)) actualizarPantalla.run();
+        }, mensaje -> consultandoEstado = false);
     }
 
     void alDejarPantalla(Runnable action) { detenerPantalla = action; }
+    void alActualizarPantalla(Runnable action) { actualizarPantalla = action; }
 
     void navigate(Route target) {
         if (!abierta || !profile.routes.contains(target)) return;
         detenerPantalla.run();
         detenerPantalla = () -> {};
+        actualizarPantalla = () -> {};
         route = target;
         drawer.close();
         sidebar.select(target);
@@ -147,6 +211,7 @@ public final class ShellController {
                 consultar(panel, preparar.get(), resultado -> {
                     finalizar.run();
                     guardado.accept(resultado);
+                    consultarCambios();
                 }, error);
             } catch (IllegalArgumentException invalido) {
                 error.accept(AplicacionEscritorio.mensaje(invalido));
@@ -156,6 +221,8 @@ public final class ShellController {
 
     private void cargarPortada(Node anterior) {
         consultar(null, () -> conexion.portada(data.today), portada -> {
+            int indice = page.getChildren().indexOf(anterior);
+            if (route != Route.HOME || indice < 0) return;
             data.visits.setAll(portada.visitas());
             data.movements.setAll(portada.movimientos());
             data.audits.setAll(portada.auditoria());
@@ -169,12 +236,12 @@ public final class ShellController {
                 data.entradasHoy = portada.hoy().stream().mapToInt(r -> Math.toIntExact(r.entradas())).toArray();
                 data.salidasHoy = portada.hoy().stream().mapToInt(r -> Math.toIntExact(r.salidas())).toArray();
             }
-            int indice = page.getChildren().indexOf(anterior);
-            if (route == Route.HOME && indice >= 0) page.getChildren().set(indice, dashboards.build(profile));
+            page.getChildren().set(indice, dashboards.build(profile));
         });
     }
 
     private void render() {
+        tarjetaPerfil = null;
         boolean home = route == Route.HOME;
         String title = home ? "Hola, " + data.nombreActual + "." : route.title;
         String description = home ? switch (profile) {
@@ -194,7 +261,10 @@ public final class ShellController {
         page.getChildren().setAll(pageHeader, screen);
         Motion.reveal(pageHeader, 3, 0);
         Motion.reveal(screen, 4, 30);
-        if (home) cargarPortada(screen);
+        if (home) {
+            alActualizarPantalla(() -> cargarPortada(page.getChildren().get(1)));
+            cargarPortada(screen);
+        }
     }
 
     private static String capitalize(String value) {
@@ -222,10 +292,12 @@ public final class ShellController {
     }
 
     private void account() {
+        var foto = new Portrait(data.nombreActual, retrato, 52, data.fotoActual);
         drawer("Información del usuario", new Tarjeta("soft",
-                row(12, new Portrait(data.nombreActual, retrato, 52, data.fotoActual),
+                row(12, foto,
                         textBlock(data.nombreActual, conexion.sesion.getNombreRol())),
-                rule(), label(conexion.sesion.getEmail(), "muted"), label(data.empresaActual, "row-title")));
+                rule(), label(correoActual, "muted"), label(data.empresaActual, "row-title")));
+        retratoDetalle = foto;
     }
 
     private void notifications() {
@@ -255,6 +327,7 @@ public final class ShellController {
 
     public void close() {
         abierta = false;
+        if (seguimientoDatos != null) seguimientoDatos.stop();
         detenerPantalla.run();
         drawer.close();
     }

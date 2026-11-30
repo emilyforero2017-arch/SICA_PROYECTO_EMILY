@@ -33,6 +33,17 @@ public final class BitacoraAuditoriaRepositoryJdbc implements BitacoraAuditoriaR
     }
 
     @Override
+    public long contarRegistros() {
+        try (var consulta = conexion.prepareStatement("SELECT COUNT(*) FROM bitacora_auditoria");
+                var resultado = consulta.executeQuery()) {
+            resultado.next();
+            return resultado.getLong(1);
+        } catch (SQLException error) {
+            throw new IllegalStateException("No se pudo consultar si hay cambios recientes.", error);
+        }
+    }
+
+    @Override
     public BitacoraAuditoria guardar(BitacoraAuditoria registro) {
         Objects.requireNonNull(registro, "El registro de auditoría es obligatorio.");
 

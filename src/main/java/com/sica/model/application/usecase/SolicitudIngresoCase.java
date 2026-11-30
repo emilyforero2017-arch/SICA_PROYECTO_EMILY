@@ -163,9 +163,11 @@ public class SolicitudIngresoCase {
                             && funcionarioId.equals(visita.getFuncionarioDestinatarioId())
                             && empresaId.equals(visita.getEmpresaDestinoId()))
                     .sorted(Comparator.comparing(Visita::getId).reversed())
-                    .map(visita -> new DetalleSolicitudIngreso(visita,
-                            personas.buscarPorId(visita.getPersonaId()).orElseThrow(),
-                            estados.buscarPorId(visita.getEstadoVisitaId()).orElseThrow()))
+                    .map(visita -> {
+                        var persona = personas.buscarPorIdConFoto(visita.getPersonaId()).orElseThrow();
+                        return new DetalleSolicitudIngreso(visita, persona.persona(),
+                                estados.buscarPorId(visita.getEstadoVisitaId()).orElseThrow(), persona.foto());
+                    })
                     .toList();
         });
     }

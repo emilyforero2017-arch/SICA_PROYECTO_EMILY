@@ -10,6 +10,8 @@ public interface PersonaRepository {
 
     Optional<Persona> buscarPorId(Integer id);
 
+    Optional<PersonaConFoto> buscarPorIdConFoto(Integer id);
+
     // Mantiene protegido el registro mientras se comprueban y guardan sus cambios.
     Optional<Persona> buscarPorIdParaActualizar(Integer id);
 
@@ -23,6 +25,10 @@ public interface PersonaRepository {
     List<Persona> listar();
 
     List<Persona> listarTrabajadoresPorEmpresa(Integer empresaId);
+
+    List<PersonaConFoto> listarTrabajadoresConFotoPorEmpresa(Integer empresaId);
+
+    record PersonaConFoto(Persona persona, byte[] foto) {}
 
     List<Persona> listarPorEstadoAcceso(Integer estadoAccesoId);
 

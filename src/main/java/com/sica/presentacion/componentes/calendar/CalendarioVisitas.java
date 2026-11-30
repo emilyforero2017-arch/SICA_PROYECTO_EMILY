@@ -58,6 +58,12 @@ public final class CalendarioVisitas extends VBox {
         onDate.accept(selected);
     }
 
+    public void seleccionar(LocalDate date) {
+        selected = date;
+        month = YearMonth.from(date);
+        refresh();
+    }
+
     private void changeMonth(int amount) {
         month = month.plusMonths(amount);
         selected = month.equals(YearMonth.from(today)) ? today : month.atDay(1);

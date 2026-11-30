@@ -34,6 +34,8 @@ public interface UsuarioRepository {
     // Consulta solo las cuentas activas para la administración del superusuario.
     List<Usuario> listarActivos();
 
+    default List<Usuario> listarActivosConFoto() { return listarActivos(); }
+
     List<Usuario> listarPorEmpresa(Integer empresaId);
 
     List<Usuario> listarFuncionariosActivosPorEmpresa(Integer empresaId);

@@ -88,6 +88,14 @@ public final class MenuLateral extends VBox {
         selection.setTranslateY(0);
     }
 
+    public void actualizarFoto(byte[] foto) { ((Portrait) account.getGraphic()).actualizarFoto(foto); }
+
+    public void actualizarIdentidad(String nombre, int retrato, byte[] foto) {
+        account.setGraphic(new Portrait(nombre, retrato, 32, foto));
+        account.setUserData(nombre);
+        refreshLabels();
+    }
+
     public void select(Route target) {
         int index = menu.getChildren().indexOf(buttons.get(target));
         if (index < 0) return;

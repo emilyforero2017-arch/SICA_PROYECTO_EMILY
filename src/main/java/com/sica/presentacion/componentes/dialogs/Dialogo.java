@@ -2,10 +2,13 @@ package com.sica.presentacion.componentes.dialogs;
 
 import com.sica.presentacion.animaciones.Motion;
 import javafx.event.ActionEvent;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.stage.Screen;
 import javafx.stage.StageStyle;
 import javafx.stage.Window;
 
@@ -40,18 +43,34 @@ public final class Dialogo {
         dialog.initOwner(owner);
         dialog.initStyle(StageStyle.TRANSPARENT);
         dialog.setTitle(title);
-        DialogPane pane = dialog.getDialogPane();
+        Rectangle2D bounds = Screen.getScreensForRectangle(
+                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight())
+                .stream().findFirst().orElse(Screen.getPrimary()).getVisualBounds();
+        double availableHeight = Math.min(owner.getHeight(), bounds.getHeight()) - 24;
+        DialogPane pane = new DialogPane() {
+            @Override
+            protected double computePrefHeight(double width) {
+                return Math.min(super.computePrefHeight(width), availableHeight);
+            }
+        };
+        dialog.setDialogPane(pane);
         pane.getStyleClass().add("sica-dialog");
         pane.getStylesheets().addAll(owner.getScene().getStylesheets());
-        pane.setPrefWidth(490);
+        pane.setPrefWidth(Math.min(490, bounds.getWidth() - 24));
         Label copy = label(description, "muted");
         copy.setWrapText(true);
         Label error = label("", "form-error");
         error.setWrapText(true);
         error.visibleProperty().bind(error.textProperty().isNotEmpty());
         error.managedProperty().bind(error.visibleProperty());
-        VBox body = new VBox(14, label(title, "dialog-title"), copy, content, error);
-        pane.setContent(body);
+        VBox body = new VBox(14, label(title, "dialog-title"), copy, content);
+        ScrollPane scroll = new ScrollPane(body);
+        scroll.getStyleClass().add("dialog-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setMinHeight(0);
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        pane.setContent(new VBox(8, scroll, error));
         ButtonType accept = new ButtonType(confirmLabel, ButtonBar.ButtonData.OK_DONE);
         pane.getButtonTypes().addAll(ButtonType.CANCEL, accept);
         Button cancel = (Button) pane.lookupButton(ButtonType.CANCEL);

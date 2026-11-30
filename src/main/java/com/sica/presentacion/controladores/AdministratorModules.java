@@ -41,21 +41,22 @@ final class AdministratorModules {
     Parent companies() {
         var screen = new ScreenLayout("administrator/companies");
         FlowPane directory = new FlowPane(18, 18);
-        var search = new CampoBusqueda("Buscar por empresa o funcionario",
-                query -> mostrarEmpresas(directory, query, () -> cargarEmpresas(directory, query)));
-        Runnable refresh = () -> cargarEmpresas(directory, search.query());
+        var search = new CampoBusqueda("Buscar por empresa o funcionario", ignored -> {});
+        Runnable refresh = () -> cargarEmpresas(directory, search);
+        search.queryProperty().addListener((obs, antes, actual) -> mostrarEmpresas(directory, search.query(), refresh));
         screen.add("filterSlot", new Tarjeta("white", filterRow(search, spacer(),
                 button("Registrar empresa", "plus", "primary-button", () -> companyForm(null, refresh)))));
         screen.add("directorySlot", directory);
+        shell.alActualizarPantalla(refresh);
         refresh.run();
         return screen.view;
     }
 
-    private void cargarEmpresas(FlowPane directory, String query) {
+    private void cargarEmpresas(FlowPane directory, CampoBusqueda search) {
         var conexion = shell.conexion;
         shell.consultar(directory, () -> conexion.app.getEmpresas().listar(conexion.usuario), empresas -> {
             shell.data.companies.setAll(empresas.stream().map(ConexionInterfaz::empresa).toList());
-            mostrarEmpresas(directory, query, () -> cargarEmpresas(directory, query));
+            mostrarEmpresas(directory, search.query(), () -> cargarEmpresas(directory, search));
         });
     }
 
@@ -108,7 +109,7 @@ final class AdministratorModules {
                     };
                 }, empresa -> {
                     refresh.run();
-                    companyDetail(ConexionInterfaz.empresa(empresa), refresh);
+                    shell.cerrarDetalle();
                     shell.notify("Empresa guardada", empresa.getNombre());
                 });
     }
@@ -121,7 +122,7 @@ final class AdministratorModules {
             return () -> conexion.app.getEmpresas().desactivar(conexion.usuario, empresa.id(), razon);
         }, actualizada -> {
             refresh.run();
-            companyDetail(ConexionInterfaz.empresa(actualizada), refresh);
+            shell.cerrarDetalle();
             shell.notify("Empresa desactivada", actualizada.getNombre());
         });
     }
@@ -168,6 +169,7 @@ final class AdministratorModules {
         screen.add("filterSlot", new Tarjeta("white", filterRow(search, roles,
                 button("Buscar", null, "secondary-button", filtrar), spacer(), registrar)));
         screen.add("accountsSlot", new Tarjeta("white", heading("Directorio de cuentas", null), table));
+        shell.alActualizarPantalla(refresh);
         refresh.run();
         return screen.view;
     }
@@ -239,13 +241,19 @@ final class AdministratorModules {
         var filtros = new Tarjeta("white", filterRow(fieldGroup("Perfil", selected), spacer(), all, enabled));
         screen.add("filterSlot", filtros);
         VBox results = screen.slot("permissionsSlot");
+        var consultarAsignaciones = new javafx.beans.property.SimpleObjectProperty<Runnable>(() -> {});
+        shell.alActualizarPantalla(() -> consultarAsignaciones.get().run());
         shell.consultar(filtros, () -> conexion.app.getRolesPermisos().consultarCatalogo(conexion.usuario), catalogo -> {
             Runnable refresh = () -> {
                 Rol rol = selected.getValue();
                 if (rol == null) return;
                 shell.consultar(filtros, () -> conexion.app.getRolesPermisos().consultarPermisosDeRol(conexion.usuario, rol.getId()),
-                        asignados -> mostrarPermisos(rol, catalogo.permisos(), asignados, enabled.isSelected(), results));
+                        asignados -> {
+                            if (rol == selected.getValue())
+                                mostrarPermisos(rol, catalogo.permisos(), asignados, enabled.isSelected(), results);
+                        });
             };
+            consultarAsignaciones.set(refresh);
             selected.setOnAction(event -> refresh.run());
             all.setOnAction(event -> refresh.run());
             enabled.setOnAction(event -> refresh.run());

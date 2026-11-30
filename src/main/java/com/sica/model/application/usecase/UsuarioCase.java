@@ -89,12 +89,24 @@ public class UsuarioCase {
         return ejecutor.ejecutarConPermisos(responsableId,
                 List.of("consultar_usuarios", "consultar_roles_permisos", "consultar_empresas"),
                 (repositorios, responsable) -> new DatosCuentas(
-                        repositorios.crearUsuarioRepository().listarActivos(),
+                        repositorios.crearUsuarioRepository().listarActivosConFoto(),
                         repositorios.crearRolRepository().listar(),
                         repositorios.crearEmpresaRepository().listar()));
     }
 
     public record DatosCuentas(List<Usuario> usuarios, List<Rol> roles, List<Empresa> empresas) { }
+
+    public EstadoSesion consultarEstadoSesion(Integer usuarioId) {
+        return ejecutor.consultarCuentaActual(usuarioId, (repositorios, usuario) -> {
+            var foto = repositorios.crearUsuarioRepository().buscarFotoPerfil(usuario.getId()).orElse(null);
+            var empresa = usuario.getEmpresaId() == null ? "Zona ACME"
+                    : repositorios.crearEmpresaRepository().buscarPorId(usuario.getEmpresaId()).orElseThrow().getNombre();
+            return new EstadoSesion(usuario.getNombre(), usuario.getEmail(), empresa, foto,
+                    repositorios.crearBitacoraAuditoriaRepository().contarRegistros());
+        });
+    }
+
+    public record EstadoSesion(String nombre, String correo, String empresa, byte[] foto, long revision) { }
 
     // Actualiza los datos de identificación sin volver a activar una cuenta desactivada.
     public Usuario actualizar(

@@ -138,7 +138,7 @@ final class ModuleController {
     static Tabla<Visit> visitTable() {
         var table = new Tabla<Visit>();
         table.cells("Persona", 234, visit -> row(10,
-                new Portrait(visit.person().name(), visit.person().portrait(), 32),
+                new Portrait(visit.person().name(), visit.person().portrait(), 32, visit.person().foto()),
                 textBlock(visit.person().name(), visit.person().document())));
         table.text("Empresa", 131, visit -> visit.person().company());
         table.text("Motivo", 224, Visit::reason);

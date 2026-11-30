@@ -3,6 +3,7 @@ package com.sica.presentacion.controladores;
 import com.sica.model.application.usecase.ControlSolicitudCase.RespuestaEnPorteria;
 import com.sica.model.application.usecase.FuncionarioDisponible;
 import com.sica.model.domain.entity.Empresa;
+import com.sica.model.domain.entity.TipoIngreso;
 import com.sica.model.domain.entity.TipoPersona;
 import com.sica.model.domain.repository.MovimientoPorteria;
 import com.sica.presentacion.componentes.forms.SelectorFoto;
@@ -72,6 +73,7 @@ final class GuardModules {
         });
         screen.add("searchSlot", new Tarjeta("white", segments, searchRow, result));
         screen.add("movementsSlot", new Tarjeta("white", heading("Movimientos de hoy", Icons.icon("clock", 18)), movements));
+        shell.alActualizarPantalla(refresh);
         refresh.run();
         return screen.view;
     }
@@ -169,6 +171,7 @@ final class GuardModules {
         screen.add("filterSlot", new Tarjeta("white", filterRow(search, spacer(),
                 button("Nueva solicitud", "plus", "primary-button", () -> newRequest(refresh)))));
         screen.add("requestsSlot", new Tarjeta("white", heading("Solicitudes enviadas", null), table));
+        shell.alActualizarPantalla(refresh);
         refresh.run();
         Timeline actualizar = new Timeline(new KeyFrame(Duration.seconds(5), evento -> refresh.run()));
         actualizar.setCycleCount(Timeline.INDEFINITE);
@@ -192,7 +195,14 @@ final class GuardModules {
                         button("Registrar entrada", "check", "primary-button", () -> {
                             String d = documento.getText().strip();
                             shell.consultar(contenido, () -> c.app.getAccesoPorSolicitud().registrarEntrada(c.usuario, fila.id(), d),
-                                    visita -> confirmado(contenido, "Entrada registrada", hora(visita.getFechaEntrada()), refresh));
+                                    visita -> {
+                                        confirmado(contenido, "Entrada registrada", hora(visita.getFechaEntrada()), refresh);
+                                        if (visita.getTipoIngreso() == TipoIngreso.TRABAJADOR_CON_CARNET_OLVIDADO) {
+                                            var persona = ConexionInterfaz.persona(dato.getPersona(), dato.getEmpresa());
+                                            contenido.getChildren().add(shell.botonImprimirPase(
+                                                    PassModules.pase(visita, persona, dato.getFuncionario(), Status.INSIDE)));
+                                        }
+                                    });
                         }));
             }
             shell.drawer("Solicitud #" + fila.id(), contenido);

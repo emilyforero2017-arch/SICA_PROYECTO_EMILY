@@ -13,16 +13,29 @@ import java.util.stream.Collectors;
 public final class Portrait extends StackPane {
     private static final Image SHEET = new Image(Portrait.class
             .getResource("/com/sica/presentacion/imagenes/retratos.png").toExternalForm());
+    private final String name;
+    private final int image;
+    private final double size;
 
     public Portrait(String name, int image, double size) {
         this(name, image, size, null);
     }
 
     public Portrait(String name, int image, double size, byte[] archivo) {
+        this.name = name;
+        this.image = image;
+        this.size = size;
         getStyleClass().add("portrait");
         setMinSize(size, size);
         setPrefSize(size, size);
         setMaxSize(size, size);
+        setAccessibleText(name);
+        actualizarFoto(archivo);
+    }
+
+    public void actualizarFoto(byte[] archivo) {
+        getChildren().clear();
+        getStyleClass().remove("portrait-tone-" + Math.floorMod(name.hashCode(), 3));
         Image propia = archivo == null ? null : new Image(new java.io.ByteArrayInputStream(archivo));
         if (propia != null && !propia.isError()) {
             var vista = new ImageView(propia);
@@ -52,6 +65,5 @@ public final class Portrait extends StackPane {
             getStyleClass().add("portrait-tone-" + Math.floorMod(name.hashCode(), 3));
             getChildren().add(label);
         }
-        setAccessibleText(name);
     }
 }

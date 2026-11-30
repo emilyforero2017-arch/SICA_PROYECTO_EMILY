@@ -124,11 +124,12 @@ public class VisitaCase {
                     continue;
                 }
                 VencimientoVisitasCase.expirarSiCorresponde(repositorios, visita, LocalDateTime.now(reloj), intento);
-                Persona persona = repositorios.crearPersonaRepository().buscarPorId(visita.getPersonaId())
+                var persona = repositorios.crearPersonaRepository().buscarPorIdConFoto(visita.getPersonaId())
                         .orElseThrow(() -> new IllegalStateException("La persona de la visita no existe."));
                 EstadoVisita estado = repositorios.crearEstadoVisitaRepository().buscarPorId(visita.getEstadoVisitaId())
                         .orElseThrow(() -> new IllegalStateException("El estado de la visita no está configurado."));
-                resultado.add(new DetalleVisitaProgramada(visita, persona, estado, horarioProgramado.calcular(visita)));
+                resultado.add(new DetalleVisitaProgramada(visita, persona.persona(), estado,
+                        horarioProgramado.calcular(visita), persona.foto()));
             }
             // Conservamos también las canceladas y expiradas para consultar el historial propio.
             return resultado.stream().sorted(Comparator

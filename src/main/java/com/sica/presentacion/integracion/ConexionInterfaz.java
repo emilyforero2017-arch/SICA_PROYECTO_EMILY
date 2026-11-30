@@ -108,13 +108,13 @@ public final class ConexionInterfaz {
             List<ResumenPorteria> semana, List<ResumenPorteria> hoy) { }
 
     public Visit programada(DetalleVisitaProgramada d) {
-        return visita(d.getVisita().getId(), persona(d.getPersona(), sesion.getNombreEmpresa()), "Visita programada",
+        return visita(d.getVisita().getId(), persona(d.getPersona(), sesion.getNombreEmpresa(), d.getFoto()), "Visita programada",
                 d.getVisita().getFechaProgramada(), estado(d.getEstado().getNombreEstado(), true));
     }
 
     public Visit solicitud(DetalleSolicitudIngreso d) {
         var v = d.getSolicitud();
-        return visita(v.getId(), persona(d.getPersona(), sesion.getNombreEmpresa()), tipo(v.getTipoIngreso()),
+        return visita(v.getId(), persona(d.getPersona(), sesion.getNombreEmpresa(), d.getFoto()), tipo(v.getTipoIngreso()),
                 fecha(v), estado(d.getEstado().getNombreEstado(), false));
     }
 
@@ -179,6 +179,11 @@ public final class ConexionInterfaz {
 
     public static Person persona(Persona p, String empresa) {
         return persona(p.getNombre(), p.getDocumentoIdentidad(), empresa);
+    }
+
+    private static Person persona(Persona p, String empresa, byte[] foto) {
+        return new Person(p.getNombre(), p.getDocumentoIdentidad(),
+                Objects.toString(empresa, "Zona ACME"), -1, Status.WAITING, foto);
     }
 
     public static Person persona(String nombre, String documento, String empresa) {

@@ -17,11 +17,13 @@ import java.util.Optional;
 
 public final class PersonaRepositoryJdbc implements PersonaRepository {
 
-    private static final String CONSULTA_PERSONAS = """
-            SELECT id, nombre, documento_identidad, empresa_id, tipo_persona,
+    private static final String COLUMNAS_PERSONA = """
+            id, nombre, documento_identidad, empresa_id, tipo_persona,
                    estado_acceso_id, url_foto, vinculacion_laboral_activa
-            FROM personas
-            """;
+            """.strip();
+    private static final String CONSULTA_PERSONAS = "SELECT " + COLUMNAS_PERSONA + " FROM personas";
+    private static final String CONSULTA_PERSONAS_CON_FOTO = "SELECT " + COLUMNAS_PERSONA + ", foto_archivo FROM personas";
+    private static final String FILTRO_TRABAJADORES = " WHERE empresa_id = ? AND tipo_persona = 'Trabajador'";
 
     private final Connection conexion;
 
@@ -74,6 +76,20 @@ public final class PersonaRepositoryJdbc implements PersonaRepository {
     public Optional<Persona> buscarPorId(Integer id) {
         Objects.requireNonNull(id, "El identificador de la persona es obligatorio.");
         return buscar(CONSULTA_PERSONAS + " WHERE id = ?", id, false);
+    }
+
+    @Override
+    public Optional<PersonaConFoto> buscarPorIdConFoto(Integer id) {
+        Objects.requireNonNull(id, "El identificador de la persona es obligatorio.");
+        String sql = CONSULTA_PERSONAS_CON_FOTO + " WHERE id = ?";
+        try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setInt(1, id);
+            try (ResultSet resultado = consulta.executeQuery()) {
+                return resultado.next() ? Optional.of(leerPersonaConFoto(resultado)) : Optional.empty();
+            }
+        } catch (SQLException error) {
+            throw new IllegalStateException("No se pudo consultar la persona y su foto.", error);
+        }
     }
 
     @Override
@@ -139,8 +155,26 @@ public final class PersonaRepositoryJdbc implements PersonaRepository {
     public List<Persona> listarTrabajadoresPorEmpresa(Integer empresaId) {
         Objects.requireNonNull(empresaId, "El identificador de la empresa es obligatorio.");
         // Incluye vínculos finalizados para conservar el historial de la empresa.
-        String filtro = " WHERE empresa_id = ? AND tipo_persona = 'Trabajador'";
-        return consultarLista(filtro, empresaId);
+        return consultarLista(FILTRO_TRABAJADORES, empresaId);
+    }
+
+    @Override
+    public List<PersonaConFoto> listarTrabajadoresConFotoPorEmpresa(Integer empresaId) {
+        Objects.requireNonNull(empresaId, "El identificador de la empresa es obligatorio.");
+        String sql = CONSULTA_PERSONAS_CON_FOTO
+                + FILTRO_TRABAJADORES + " ORDER BY nombre, id";
+        List<PersonaConFoto> trabajadores = new ArrayList<>();
+        try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setInt(1, empresaId);
+            try (ResultSet resultado = consulta.executeQuery()) {
+                while (resultado.next()) {
+                    trabajadores.add(leerPersonaConFoto(resultado));
+                }
+            }
+            return trabajadores;
+        } catch (SQLException error) {
+            throw new IllegalStateException("No se pudieron listar los trabajadores y sus fotos.", error);
+        }
     }
 
     @Override
@@ -225,5 +259,12 @@ public final class PersonaRepositoryJdbc implements PersonaRepository {
                 resultado.getInt("estado_acceso_id"),
                 resultado.getString("url_foto"),
                 resultado.getObject("vinculacion_laboral_activa", Boolean.class));
+    }
+
+    private PersonaConFoto leerPersonaConFoto(ResultSet resultado) throws SQLException {
+        Persona persona = leerPersona(resultado);
+        byte[] foto = FotoPersona.ARCHIVO_GUARDADO.equals(persona.getUrlFoto())
+                ? resultado.getBytes("foto_archivo") : null;
+        return new PersonaConFoto(persona, foto);
     }
 }

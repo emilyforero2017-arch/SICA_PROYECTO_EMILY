@@ -1,8 +1,10 @@
 package com.sica.presentacion.controladores;
 
 import com.sica.model.domain.entity.Persona;
+import com.sica.model.domain.repository.PersonaRepository.PersonaConFoto;
 import com.sica.presentacion.componentes.forms.SelectorFoto;
 import com.sica.presentacion.componentes.branding.Icons;
+import com.sica.presentacion.componentes.branding.Portrait;
 import com.sica.presentacion.componentes.calendar.CalendarioVisitas;
 import com.sica.presentacion.componentes.cards.*;
 import com.sica.presentacion.componentes.forms.CampoBusqueda;
@@ -53,14 +55,18 @@ final class EmployeeModules {
             calendar.refresh();
         }));
         screen.add("calendarSlot", split(new Tarjeta("white", heading("Agenda de " + shell.data.empresaActual,
-                button("Programar visita", "plus", "primary-button", () -> programar(recargar.get()))), calendar),
+                button("Programar visita", "plus", "primary-button", () -> programar(dia -> {
+                    calendar.seleccionar(dia);
+                    recargar.get().run();
+                }))), calendar),
                 new Tarjeta("aqua", heading("Visitas del día", Icons.icon("calendar", 18)), details), 388));
         calendar.refresh();
+        shell.alActualizarPantalla(recargar.get());
         recargar.get().run();
         return screen.view;
     }
 
-    private void programar(Runnable refresh) {
+    private void programar(java.util.function.Consumer<java.time.LocalDate> mostrarDia) {
         var c = shell.conexion;
         var documento = field("Documento", "");
         var nombre = field("Nombre completo", "");
@@ -78,7 +84,7 @@ final class EmployeeModules {
             var archivo = foto.getArchivo();
             return () -> c.app.getVisitas().preregistrar(c.usuario, d, n, SelectorFoto.preparar(archivo), cita, p);
         }, visita -> {
-            refresh.run();
+            mostrarDia.accept(visita.getFechaProgramada().toLocalDate());
             shell.notify("Visita programada", "Visita #" + visita.getId());
         });
     }
@@ -134,6 +140,7 @@ final class EmployeeModules {
         screen.add("filterSlot", new Tarjeta("white", filterRow(search, spacer(),
                 button("Buscar", null, "secondary-button", filtrar))));
         recargarSolicitudes(c, filas, cargando);
+        shell.alActualizarPantalla(() -> recargarSolicitudes(c, filas, cargando));
         Timeline timer = new Timeline(new KeyFrame(Duration.seconds(5), evento -> recargarSolicitudes(c, filas, cargando)));
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
@@ -199,34 +206,44 @@ final class EmployeeModules {
                 fieldGroup("Desde", from), fieldGroup("Hasta", to), button("Aplicar", null, "primary-button", refresh))));
         screen.add("historySlot", new Tarjeta("white", heading("Solicitudes y visitas",
                 button("Mi actividad", "audit", "text-button", () -> shell.drawer("Mi actividad", new SupervisorModules(shell).audit(true)))), table));
-        shell.consultar(table, () -> Stream.concat(c.app.getVisitas().listarProgramadas(c.usuario).stream().map(c::programada),
+        Runnable consultarHistorial = () -> shell.consultar(table, () -> Stream.concat(c.app.getVisitas().listarProgramadas(c.usuario).stream().map(c::programada),
                 c.app.getSolicitudes().listarAsignadas(c.usuario).stream().map(c::solicitud)).toList(), datos -> {
                     filas.set(datos);
                     refresh.run();
                 });
+        shell.alActualizarPantalla(consultarHistorial);
+        consultarHistorial.run();
         return screen.view;
     }
 
     Parent workers() {
         var c = shell.conexion;
         var screen = new ScreenLayout("employee/history");
-        var table = new Tabla<Persona>();
-        Runnable refresh = () -> shell.consultar(table, () -> c.app.getPersonas().listarTrabajadores(c.usuario), table::show);
-        table.text("Nombre", 240, Persona::getNombre);
-        table.text("Documento", 150, Persona::getDocumentoIdentidad);
-        table.cells("Estado", 120, persona -> new IndicadorEstado(
-                Boolean.TRUE.equals(persona.getVinculacionLaboralActiva()) ? Status.ACTIVE : Status.INACTIVE));
-        table.cells("Acciones", 175, persona -> button("Ver trabajador", "right", "text-button",
-                () -> workerDetail(persona, refresh)));
+        var table = new Tabla<PersonaConFoto>();
+        Runnable refresh = () -> shell.consultar(table, () -> c.app.getPersonas().listarTrabajadoresConFoto(c.usuario), table::show);
+        table.cells("Nombre", 240, trabajador -> {
+            String nombre = trabajador.persona().getNombre();
+            return row(9, new Portrait(nombre, -1, 33, trabajador.foto()), label(nombre, "row-title"));
+        });
+        table.text("Documento", 150, trabajador -> trabajador.persona().getDocumentoIdentidad());
+        table.cells("Estado", 120, trabajador -> new IndicadorEstado(
+                Boolean.TRUE.equals(trabajador.persona().getVinculacionLaboralActiva()) ? Status.ACTIVE : Status.INACTIVE));
+        table.cells("Acciones", 175, trabajador -> button("Ver trabajador", "right", "text-button",
+                () -> workerDetail(trabajador, refresh)));
         screen.add("filterSlot", new Tarjeta("white", heading("Personal de mi empresa",
                 button("Registrar trabajador", "plus", "primary-button", () -> workerForm(null, refresh)))));
         screen.add("historySlot", new Tarjeta("white", table));
+        shell.alActualizarPantalla(refresh);
         refresh.run();
         return screen.view;
     }
 
-    private void workerDetail(Persona persona, Runnable refresh) {
-        var panel = new VBox(9, new Tarjeta("soft", textBlock(persona.getNombre(), persona.getDocumentoIdentidad())));
+    private void workerDetail(PersonaConFoto trabajador, Runnable refresh) {
+        var persona = trabajador.persona();
+        var nombre = persona.getNombre();
+        var identidad = row(12, new Portrait(nombre, -1, 76, trabajador.foto()),
+                textBlock(nombre, persona.getDocumentoIdentidad()));
+        var panel = new VBox(9, new Tarjeta("soft", identidad));
         if (Boolean.TRUE.equals(persona.getVinculacionLaboralActiva())) panel.getChildren().addAll(
                 button("Actualizar", "file", "primary-button", () -> workerForm(persona, refresh)),
                 button("Finalizar vínculo", "close", "danger-button", () -> finalizar(persona, refresh)));
@@ -237,7 +254,8 @@ final class EmployeeModules {
         var c = shell.conexion;
         var nombre = field("Nombre", persona == null ? "" : persona.getNombre());
         var documento = field("Documento", persona == null ? "" : persona.getDocumentoIdentidad());
-        var foto = new SelectorFoto("Foto", "Ningún archivo seleccionado");
+        var foto = new SelectorFoto(persona == null ? "Foto del trabajador (obligatoria)"
+                : "Nueva foto del trabajador (opcional)", "Ningún archivo seleccionado");
         var form = new VBox(10, fieldGroup("Nombre completo", nombre));
         if (persona == null) form.getChildren().add(fieldGroup("Documento", documento));
         form.getChildren().add(foto);

@@ -4,12 +4,15 @@ import com.sica.model.domain.entity.FotoPersona;
 import java.awt.Color;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import javax.imageio.ImageIO;
 import javafx.scene.control.Button;
 import javafx.geometry.Pos;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
@@ -18,12 +21,20 @@ import static com.sica.presentacion.componentes.ElementosUi.label;
 
 public final class SelectorFoto extends VBox {
     private static final int MAX_LADO = 640;
+    private static final int LADO_VISTA_PREVIA = 80;
     private File archivo;
 
     public SelectorFoto(String titulo, String sinSeleccion) {
         super(6);
         var nombre = label(sinSeleccion, "muted");
         nombre.setWrapText(true);
+        var vistaPrevia = new ImageView();
+        vistaPrevia.setFitWidth(LADO_VISTA_PREVIA);
+        vistaPrevia.setFitHeight(LADO_VISTA_PREVIA);
+        vistaPrevia.setPreserveRatio(true);
+        vistaPrevia.setAccessibleText("Vista previa: " + titulo);
+        vistaPrevia.visibleProperty().bind(vistaPrevia.imageProperty().isNotNull());
+        vistaPrevia.managedProperty().bind(vistaPrevia.visibleProperty());
         Button elegir = new Button("Elegir foto…");
         elegir.getStyleClass().add("secondary-button");
         elegir.setAccessibleText("Elegir foto: " + titulo);
@@ -35,10 +46,17 @@ public final class SelectorFoto extends VBox {
             File elegida = selector.showOpenDialog(getScene().getWindow());
             if (elegida != null) {
                 archivo = elegida;
-                nombre.setText(elegida.getName());
+                try {
+                    byte[] imagen = prepararImagen(elegida, LADO_VISTA_PREVIA, true);
+                    vistaPrevia.setImage(new Image(new ByteArrayInputStream(imagen)));
+                    nombre.setText(elegida.getName());
+                } catch (IllegalArgumentException error) {
+                    vistaPrevia.setImage(null);
+                    nombre.setText(error.getMessage());
+                }
             }
         });
-        FlowPane fila = new FlowPane(8, 8, elegir, nombre);
+        FlowPane fila = new FlowPane(8, 8, vistaPrevia, elegir, nombre);
         fila.setMinWidth(0);
         nombre.maxWidthProperty().bind(fila.widthProperty());
         fila.setAlignment(Pos.CENTER_LEFT);

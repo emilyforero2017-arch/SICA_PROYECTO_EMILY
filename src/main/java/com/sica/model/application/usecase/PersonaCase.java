@@ -7,6 +7,7 @@ import com.sica.model.domain.entity.FotoPersona;
 import com.sica.model.domain.entity.Persona;
 import com.sica.model.domain.entity.TipoPersona;
 import com.sica.model.domain.repository.PersonaRepository;
+import com.sica.model.domain.repository.PersonaRepository.PersonaConFoto;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +34,17 @@ public class PersonaCase {
             // Tomamos la empresa de su cuenta para que no pueda consultar la de otra empresa.
             return repositorios.crearPersonaRepository()
                     .listarTrabajadoresPorEmpresa(funcionario.getEmpresaId());
+        });
+    }
+
+    public List<PersonaConFoto> listarTrabajadoresConFoto(Integer funcionarioId) {
+        return ejecutor.ejecutar(funcionarioId, "consultar_trabajadores_empresa", (repositorios, funcionario) -> {
+            if (funcionario.getEmpresaId() == null) {
+                throw new IllegalStateException(
+                        "El funcionario debe tener una empresa asignada para consultar sus trabajadores.");
+            }
+            return repositorios.crearPersonaRepository()
+                    .listarTrabajadoresConFotoPorEmpresa(funcionario.getEmpresaId());
         });
     }
 

@@ -89,7 +89,11 @@ public final class SicaData {
         Status(String label, String tone) { this.label = label; this.tone = tone; }
     }
 
-    public record Person(String name, String document, String company, int portrait, Status access) {}
+    public record Person(String name, String document, String company, int portrait, Status access, byte[] foto) {
+        public Person(String name, String document, String company, int portrait, Status access) {
+            this(name, document, company, portrait, access, null);
+        }
+    }
     public record Visit(int id, Person person, String reason, LocalDate date, LocalTime time, Status status) { }
     public static Profile perfil(String nombre) {
         return java.util.Arrays.stream(Profile.values()).filter(perfil -> perfil.title.equalsIgnoreCase(nombre))
